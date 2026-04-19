@@ -1,0 +1,270 @@
+---FILE: README.md
+# Simple Task Manager API & Web App
+
+**Description:**
+
+This project provides a simple task management API and a corresponding web application. It allows users to create, read, update, and delete tasks. The backend is built using FastAPI, providing a fast and modern Python web framework. The frontend is a basic HTML/CSS/JavaScript application for interacting with the API.
+
+**Why it's useful:**
+
+This project is a practical example of a full-stack web application. It demonstrates a common use case – managing tasks – and provides a foundation for building more complex task management systems.  It's suitable for learning about RESTful APIs, frontend development, and database interaction.
+
+**Installation & Setup:**
+
+**1. Backend (FastAPI):**
+
+*   Clone the repository: `git clone [repository_url]`
+*   Navigate to the backend directory: `cd backend`
+*   Install dependencies: `pip install -r requirements.txt`
+*   Set environment variables (see `.env.example`):
+    *   `DATABASE_URL`:  Database connection string (e.g., `sqlite:///tasks.db`)
+*   Run the backend server: `uvicorn app:app --reload`
+
+**2. Frontend:**
+
+*   Navigate to the frontend directory: `cd frontend`
+*   Install dependencies: `npm install` or `yarn install`
+*   Run the frontend development server: `npm start` or `yarn start`
+
+**API Endpoints:**
+
+*   `GET /tasks`: Retrieve all tasks.
+*   `GET /tasks/{task_id}`: Retrieve a specific task by ID.
+*   `POST /tasks`: Create a new task.  Request body: `{ "title": "Task Title", "description": "Task Description" }`
+*   `PUT /tasks/{task_id}`: Update an existing task. Request body: `{ "title": "Updated Title", "description": "Updated Description" }`
+*   `DELETE /tasks/{task_id}`: Delete a task.
+
+**Example Usage:**
+
+1.  Start the backend server.
+2.  Open your web browser and navigate to `http://localhost:8000`.
+3.  You should see the task management web interface.
+4.  Use the interface to create, read, update, and delete tasks.
+
+**License:**
+
+MIT License
+
+---FILE: backend/app.py
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from typing import List
+import sqlite3
+
+DATABASE_URL = "sqlite:///tasks.db"
+
+app = FastAPI()
+
+# Database setup
+def create_db():
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            description TEXT
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+create_db()
+
+# Data model
+class Task(BaseModel):
+    id: int
+    title: str
+    description: str
+
+# API endpoints
+@app.get("/tasks", response_model=List[Task])
+async def read_tasks():
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM tasks")
+    tasks = cursor.fetchall()
+    conn.close()
+
+    task_list = []
+    for task in tasks:
+        task_list.append(Task(id=task[0], title=task[1], description=task[2]))
+    return task_list
+
+@app.get("/tasks/{task_id}", response_model=Task)
+async def read_task(task_id: int):
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    task = cursor.fetchone()
+    conn.close()
+
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    return Task(id=task[0], title=task[1], description=task[2])
+
+@app.post("/tasks", response_model=Task)
+async def create_task(task: Task):
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("INSERT INTO tasks (title, description) VALUES (?, ?)", (task.title, task.description))
+    conn.commit()
+    task_id = cursor.lastrowid
+    conn.close()
+    return Task(id=task_id, title=task.title, description=task.description)
+
+@app.put("/tasks/{task_id}", response_model=Task)
+async def update_task(task_id: int, task: Task):
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("UPDATE tasks SET title = ?, description = ? WHERE id = ?", (task.title, task.description, task_id))
+    conn.commit()
+    conn.close()
+
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    updated_task = cursor.fetchone()
+    conn.close()
+
+    return Task(id=updated_task[0], title=updated_task[1], description=updated_task[2])
+
+@app.delete("/tasks/{task_id}")
+async def delete_task(task_id: int):
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    conn.commit()
+    conn.close()
+    return {"message": "Task deleted"}
+
+---FILE: backend/requirements.txt
+fastapi
+uvicorn
+pydantic
+sqlite
+---FILE: frontend/index.html
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Task Manager</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <h1>Task Manager</h1>
+
+    <button onclick="newTask()">Add New Task</button>
+
+    <div id="task-list">
+        <!-- Tasks will be displayed here -->
+    </div>
+
+    <script src="scripts.js"></script>
+</body>
+</html>
+---FILE: frontend/scripts.js
+function newTask() {
+    // Implement logic to create a new task form and add it to the UI
+    // This is a placeholder - you'll need to implement the actual form and submission logic
+    alert("New task functionality not implemented yet.");
+}
+
+// Function to fetch tasks from the API
+async function fetchTasks() {
+    const response = await fetch('/tasks');
+    const tasks = await response.json();
+
+    const taskListDiv = document.getElementById('task-list');
+    taskListDiv.innerHTML = ''; // Clear existing tasks
+
+    tasks.forEach(task => {
+        const taskElement = document.createElement('div');
+        taskElement.textContent = `${task.title} - ${task.description}`;
+        taskListDiv.appendChild(taskElement);
+    });
+}
+
+// Call fetchTasks when the page loads
+window.onload = fetchTasks;
+---FILE: frontend/styles.css
+body {
+    font-family: sans-serif;
+    margin: 20px;
+}
+
+h1 {
+    text-align: center;
+}
+
+#task-list {
+    margin-top: 20px;
+}
+
+.task {
+    border: 1px solid #ccc;
+    padding: 10px;
+    margin-bottom: 10px;
+}
+---FILE: .env.example
+DATABASE_URL=sqlite:///tasks.db
+---FILE: .gitignore
+node_modules
+__pycache__
+.env
+---FILE: frontend/package.json
+{
+  "name": "task-manager-frontend",
+  "version": "1.0.0",
+  "description": "Frontend for the Task Manager API",
+  "scripts": {
+    "start": "npm start",
+    "install": "npm install"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  }
+}
+---FILE: backend/config.py
+# This file is a placeholder for configuration.  In a real application,
+# you would likely use a more robust configuration management system.
+# This demonstrates the concept of having a configuration file.
+
+DATABASE_URL = "sqlite:///tasks.db"
+API_VERSION = "v1"
+---FILE: backend/tests/test_app.py
+import pytest
+from fastapi import FastAPI
+from fastapi.test import TestClient
+from app import app
+
+@pytest.fixture
+def test_client():
+    return TestClient(app)
+
+@pytest.mark.anyio_test
+async def test_read_tasks():
+    response = await test_client.get("/tasks")
+    assert response.status_code == 200
+    assert response.json() == []  # Expect an empty list initially
+
+@pytest.mark.anyio_test
+async def test_read_task():
+    # Create a task first
+    task = Task(id=1, title="Test Task", description="Test Description")
+    # In a real application, you'd need to create the task in the database
+    # For this test, we'll just assume it exists
+    response = await test_client.get("/tasks/1")
+    assert response.status_code == 200
+    assert response.json() == task
+
+@pytest.mark.anyio_test
+async def test_create_task():
+    task = Task(id=0, title="New Task", description="New Description")
+    response = await test_client.post("/tasks", json=task)
+    assert response.status_code == 201
+    assert response.json() == task
+
+@pytest.mark.anyio_test
+asyn
